@@ -9,7 +9,7 @@
   },
   "scripts": {
     "login": "node src/login.js",
-    "save-password": "node src/learnjcu-cli.js save-password",
+    "save-password": "node src/login.js --new-password",
     "forget-password": "node src/learnjcu-cli.js forget-password",
     "start": "node src/server.js",
     "check": "node src/check.js",

@@ -246,8 +246,7 @@ const LOGIN_NOTES = {
   learnjcu: '',
   mystudent: 'MyStudent uses the same JCU single sign-on as LearnJCU, so this is usually silent. ',
   studentfirst:
-    'StudentFirst (JCU Singapore) has its own user name and password, not the JCU single sign-on. When a window opens, ask the user to sign in there ' +
-    'and to let the browser save the password, so later refreshes need nothing from them. ',
+    'StudentFirst (JCU Singapore) has its own username and password, not the JCU single sign-on. Once saved, later sign-ins need nothing from the user. ',
 };
 
 for (const [service, label] of SERVICES) {
@@ -257,12 +256,11 @@ for (const [service, label] of SERVICES) {
       LOGIN_NOTES[service] +
       'Each saved account has its own sign-in; with several, pass account (the user is asked when you leave it out). ' +
       (service === 'learnjcu' ? '' : 'Accounts are created by learnjcu_login; sign in to LearnJCU first if none is saved. ') +
-      'It first refreshes silently (a few seconds, no window). If the user has to sign in, it opens the sign-in page in their default browser: ' +
-      'tell the user a browser window opened and ask them to sign in there. If the result says waitingForUser, call again after the user says they are done. ' +
-      'Never ask the user for their password; they type it in the browser.' +
-      (service === 'studentfirst'
-        ? ''
-        : ' If they are tired of typing it, they can run `npm run save-password` in the learnjcu-mcp folder themselves: it is kept in the system credential store and filled in from then on, leaving only the second factor.'),
+      'It first refreshes silently (a few seconds, no window). Otherwise it signs in with the username and password saved in the system credential store, and the user only completes MFA if asked. ' +
+      'When none are saved for the account, or they are refused, it opens a terminal window in front of the user to type them in: tell the user to do that. ' +
+      'If the result says waitingForUser, call again after the user says they are done. ' +
+      'If no window can be opened it returns the command the user should run themselves. ' +
+      'Never ask the user for their password, and never run commands that read it.',
     {
       waitSeconds,
       account: accountParam,

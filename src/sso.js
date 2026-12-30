@@ -1,49 +1,62 @@
-// Fills a saved password into JCU's single sign-on page, which LearnJCU and
-// MyStudent share. The second factor is always left to the user.
-const SSO_HOST = 'sso.jcu.edu.au';
+// Fills a username and password, typed in the terminal or saved in the
+// credential store, into a sign-in form of JCU. MFA is always left to the user.
+
+/** The site doesn't accept the username or password. */
+export class CredentialsRejected extends Error {}
+
+/** JCU's single sign-on page, which LearnJCU and MyStudent share. */
+export const JCU_SSO = { host: 'sso.jcu.edu.au', username: '#idToken1', password: 'input#idToken2[type=password]', submit: '#loginButton_0' };
+/** StudentFirst's own form. */
+export const STUDENTFIRST_FORM = {
+  host: 'studentfirst.jcu.edu.sg',
+  username: 'form:has(input[type=password]) input[type=text]',
+  password: 'form input[type=password]',
+  submit: 'form:has(input[type=password]) [type=submit]',
+};
+
+const FILLED = 'data-mcp-filled';
 
 // What is on screen, gathered inside the page.
-function snapshot() {
+function snapshot([form, mark]) {
   const shown = (sel) => {
     const el = document.querySelector(sel);
     return el && el.offsetParent !== null ? el : null;
   };
-  const password = shown('input#idToken2[type=password]');
+  const password = shown(form.password);
   return {
     host: location.hostname,
-    login: Boolean(password && shown('input#idToken1')),
-    empty: password?.value === '',
+    login: Boolean(password && shown(form.username)),
+    // Not the form that was submitted: a new one, or the same one emptied.
+    fresh: Boolean(password && (!password.hasAttribute(mark) || password.value === '')),
     otherStep: Boolean(!password && shown('form')),
   };
 }
 
 /**
- * Fills the user name and password in a visible sign-in window, once. If the
- * same form comes back empty, JCU refused them: `onRejected` is called and the
- * user takes over, so a wrong password can't lock the account. When a second
- * factor was shown in between, it was that which failed, and the password is
- * kept.
+ * Fills `form` and submits it, once, in whatever page of the sign-in it shows
+ * up. Throws CredentialsRejected when the form comes back, so a wrong password
+ * can't lock the account; when a second factor was shown in between, it was
+ * that which failed, and the user carries on.
  */
-export async function autofill(page, { username, password, onRejected, signal, pollMs = 700 }) {
+export async function autofill(page, form, { username, password, signal, pollMs = 700 }) {
   let submitted = false;
   let back = 0;
   while (!signal?.aborted) {
-    const s = await page.evaluate(snapshot).catch(() => null);
-    if (s?.host === SSO_HOST) {
+    const s = await page.evaluate(snapshot, [form, FILLED]).catch(() => null);
+    if (s?.host === form.host) {
       if (submitted && s.otherStep) return;
       if (submitted) {
         // Twice in a row, so a page caught while it redraws doesn't count.
-        back = s.login && s.empty ? back + 1 : 0;
-        if (back === 2) {
-          await onRejected?.();
-          return;
-        }
+        back = s.login && s.fresh ? back + 1 : 0;
+        if (back === 2) throw new CredentialsRejected('The username or password was not accepted.');
       } else if (s.login) {
         try {
-          await page.fill('#idToken1', username, { timeout: 5000 });
-          await page.fill('#idToken2', password, { timeout: 5000 });
+          const field = page.locator(form.password).first();
+          await page.locator(form.username).first().fill(username, { timeout: 5000 });
+          await field.fill(password, { timeout: 5000 });
+          await field.evaluate((el, mark) => el.setAttribute(mark, ''), FILLED);
           submitted = true;
-          await page.click('#loginButton_0', { timeout: 5000 });
+          await page.locator(form.submit).first().click({ timeout: 5000 });
         } catch {
           // The page changed under us; not submitted means it is tried again.
           if (submitted) return;

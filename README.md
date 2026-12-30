@@ -2,7 +2,7 @@
 
 **English** | [简体中文](README_zh.md)
 
-An unofficial MCP server and command-line tool for James Cook University's student sites. You sign in yourself in a real browser window, and the tools reuse that session.
+An unofficial MCP server and command-line tool for James Cook University's student sites. You sign in with your own JCU account, and the tools reuse that session.
 
 - **LearnJCU** (`learn.jcu.edu.au`, Blackboard Learn Ultra): your subjects, announcements, content, grades, deadlines and calendar, through Blackboard's REST API. Submitting files or text to an Ultra assignment is the only action that changes anything.
 - **MyStudent** (`jcu.t1cloud.com`, JCU's student administration portal): the dashboard, and every page behind it in full: personal details and contacts, educational background, sanctions, course structure and overview, census and withdrawal dates, class registrations, finances (amounts payable, transactions, receipts, payment preferences), tasks, calendar, forms and your form responses, applications and offers.
@@ -12,8 +12,8 @@ MyStudent and StudentFirst are read-only here.
 
 ## Security
 
-- Sign-in happens in your system default browser (Edge, Chrome, Brave and other Chromium browsers), on JCU's own sign-in pages. You type your password there yourself; the code never sees it, unless you choose to save your password (next point). StudentFirst has its own user name and password; if you let the browser save it in the sign-in window, it stays in that account's browser profile and later refreshes use it without you.
-- Saving your JCU password is optional (`npm run save-password`). It goes into your operating system's encrypted credential store (Keychain on macOS, Credential Manager on Windows, Secret Service on Linux), never into a file here, and is only filled into JCU's own sign-in page (`sso.jcu.edu.au`). MFA always stays with you. Be aware that other programs running as you, including an AI agent with shell access, may be able to read that store; if that worries you, don't save it.
+- You type your username and password in a terminal window, never in the browser or in a chat. They are filled straight into JCU's own sign-in pages (`sso.jcu.edu.au`, and `studentfirst.jcu.edu.sg` for StudentFirst, which has its own username and password), and once they have worked they are saved in your operating system's encrypted credential store: Keychain on macOS, Credential Manager on Windows, Secret Service on Linux. They are never written to a file here, logged, or sent anywhere else, and the MCP tools never accept or return a password. Be aware that other programs running as you, including an AI agent with shell access, may be able to read that store.
+- MFA always stays with you, in a window of your system default browser (Edge, Chrome, Brave and other Chromium browsers).
 - Each saved account has its own browser profile (`~/.learnjcu-mcp/accounts/<account>/browser-profile`), separate from your everyday profile. The tools never read your normal browser's cookies or saved passwords.
 - Sessions are saved per account in `~/.learnjcu-mcp/accounts/<account>/` (`session.json` for LearnJCU, `mystudent.json`, `studentfirst.json`), so several people's sign-ins never mix. None of this is inside the project folder.
 - Each session only goes to its own site: `learn.jcu.edu.au`, `jcu.t1cloud.com` or `studentfirst.jcu.edu.sg`. When a file download redirects to Blackboard's file host, the session cookie is dropped. The one exception is the update check: a single request to `api.github.com` per start, with no cookies or account data (see [Updates](#updates)).
@@ -29,11 +29,11 @@ Run these commands inside this folder:
 
 ```bash
 npm install
-npm run login     # opens a browser; sign in to LearnJCU and the window closes itself
+npm run login     # asks for your username and password the first time; then complete MFA
 npm run check     # prints your name and current subjects
 ```
 
-The login opens your default browser at LearnJCU, which sends you to JCU's sign-in page.
+The first time, the terminal asks for your JCU username and password. A window of your default browser then opens with both filled in, and you only complete MFA if it asks. Once that has worked they are saved, so later sign-ins only need MFA.
 
 MyStudent and StudentFirst are signed in for the same account afterwards:
 
@@ -42,22 +42,20 @@ npm run login -- --service mystudent      # JCU single sign-on; usually no windo
 npm run login -- --service studentfirst   # StudentFirst's own user name and password
 ```
 
-For StudentFirst, let the browser save the password when it offers to: later refreshes then sign in again by themselves.
-
-To stop typing your JCU password for LearnJCU and MyStudent, save it once per account:
+MyStudent uses the same saved username and password as LearnJCU. StudentFirst asks for its own once and saves them apart; it has no MFA, so later refreshes sign in again by themselves.
 
 ```bash
-npm run save-password      # asks for it without showing it; add -- --account NAME to pick the account
-npm run forget-password    # delete it again
+npm run login -- --new-password    # type a new username and password (add --account NAME, --service studentfirst)
+npm run forget-password            # delete the saved ones, StudentFirst's included
 ```
 
-From then on the sign-in window fills in your user name and password and you only complete MFA. It is tried once: if JCU refuses it (say, after you changed it), it is deleted and you sign in by hand. Background refreshes never use it. Linux needs a running Secret Service such as GNOME Keyring or KWallet.
+Saved credentials are tried once: if they are refused (say, after you changed your password), they are deleted and you are asked again. Except for StudentFirst, background refreshes never use them, so you aren't asked for MFA out of the blue. Linux needs a running Secret Service such as GNOME Keyring or KWallet; without one you can still sign in, but nothing is saved and you are asked each time.
 
 Sessions expire after a few hours, but you rarely need to sign in again:
 
-- **Silent refresh.** Every login first tries a hidden window. If the sign-in page still remembers you (or, for StudentFirst, the browser has the saved password), the session is renewed in a few seconds with no window.
-- **CLI.** When a `learnjcu` command finds its session expired, it refreshes silently and retries. If you have to sign in, it asks whether to open the sign-in page.
-- **Agent.** When an MCP tool finds its session expired, the server first renews it silently with that account's browser profile and runs the call again, so you usually notice nothing. A submission is not re-run by itself; the agent calls it again. Only if that doesn't work does the tool report the expired session, and the agent (any MCP client) then calls `learnjcu_login`, which opens the sign-in page and asks you to finish.
+- **Silent refresh.** Every login first tries a hidden window. If the sign-in page still remembers you (or, for StudentFirst, its username and password are saved), the session is renewed in a few seconds with no window.
+- **CLI.** When a `learnjcu` command finds its session expired, it refreshes silently and retries. If you have to sign in, it asks first.
+- **Agent.** When an MCP tool finds its session expired, the server first renews it silently with that account's browser profile and runs the call again, so you usually notice nothing. A submission is not re-run by itself; the agent calls it again. Only if that doesn't work does the tool report the expired session, and the agent (any MCP client) then calls `learnjcu_login`. With saved credentials you only complete MFA; if none are saved for the account, a terminal window opens in front of you to type them in.
 
 ### Several accounts
 
@@ -148,7 +146,7 @@ tool_timeout_sec = 300   # waiting for a sign-in can take longer than Codex's 60
 | `learnjcu_list_accounts` | List saved accounts and which one this session uses |
 | `learnjcu_select_account` | Choose the account for the rest of the session (after asking the user) |
 | `learnjcu_status` | Check whether you're signed in and when the session expires (lists every account when none is chosen) |
-| `learnjcu_login` | Refresh or start a sign-in; opens your default browser if you need to act |
+| `learnjcu_login` | Refresh or start a sign-in; opens a terminal window for your username and password if none are saved |
 | `learnjcu_whoami` | Show the signed-in user |
 | `learnjcu_list_courses` | List your subjects and other sites, subject sites first |
 | `learnjcu_list_announcements` | Announcements for a subject |

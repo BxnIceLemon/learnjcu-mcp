@@ -2,7 +2,7 @@
 
 [English](README.md) | **简体中文**
 
-非官方的詹姆斯库克大学（James Cook University）学生网站工具，包含一个 MCP 服务器和一个命令行工具。你在真实浏览器里自己登录，工具复用这个会话。
+非官方的詹姆斯库克大学（James Cook University）学生网站工具，包含一个 MCP 服务器和一个命令行工具。你用自己的 JCU 账号登录，工具复用这个会话。
 
 - **LearnJCU**（`learn.jcu.edu.au`，Blackboard Learn Ultra）：科目、公告、课程内容、成绩、截止日期和日历，数据来自 Blackboard 的 REST API。唯一会改动数据的操作，是向 Ultra 作业提交文件或文字。
 - **MyStudent**（`jcu.t1cloud.com`，JCU 的学生事务系统）：首页，以及首页背后每个页面的完整内容：个人信息和联系方式、教育背景、处分记录、课程结构和概览、普查日和退课截止日、选课登记、财务（应缴金额、交易、收据、付款偏好）、待办任务、日历、表单和你填过的表单、入学申请和录取。
@@ -12,8 +12,8 @@ MyStudent 和 StudentFirst 在这里都只读。
 
 ## 安全性
 
-- 登录在系统默认浏览器里进行，支持 Edge、Chrome、Brave 等 Chromium 内核的浏览器，用的是 JCU 自己的登录页。密码由你自己在浏览器里输入，代码接触不到，除非你选择保存密码（见下一条）。StudentFirst 有自己的用户名和密码；如果你在登录窗口里让浏览器保存密码，密码只存在这个账号的专用浏览器配置里，之后续期时浏览器会自动填写，不用你再输入。
-- 保存 JCU 密码是可选的（`npm run save-password`）。密码存进操作系统自带的加密凭据库（macOS 钥匙串、Windows 凭据管理器、Linux Secret Service），不会写进本项目的任何文件，只会填进 JCU 自己的登录页（`sso.jcu.edu.au`）。MFA 始终由你自己完成。注意：以你的身份运行的其他程序（包括能执行命令的 AI Agent）有可能读到这个凭据库，介意的话就不要保存。
+- 用户名和密码只在终端窗口里输入，不在浏览器里，也不在聊天里。它们会被直接填进 JCU 自己的登录页（`sso.jcu.edu.au`；StudentFirst 有自己的用户名和密码，填进 `studentfirst.jcu.edu.sg`）；登录成功后，保存在操作系统自带的加密凭据库里：macOS 钥匙串、Windows 凭据管理器、Linux Secret Service。它们不会写进本项目的任何文件，不会被记录或发往别处，MCP 工具也从不接收或返回密码。注意：以你的身份运行的其他程序（包括能执行命令的 AI Agent）有可能读到这个凭据库。
+- MFA 始终由你自己完成，在系统默认浏览器（Edge、Chrome、Brave 等 Chromium 内核的浏览器）的窗口里进行。
 - 每个已保存的账号都有自己的专用浏览器配置（`~/.learnjcu-mcp/accounts/<账号>/browser-profile`），和你日常用的配置分开。工具不会读取你平时浏览器里的 cookie 或保存的密码。
 - 会话按账号保存在 `~/.learnjcu-mcp/accounts/<账号>/` 下（LearnJCU 是 `session.json`，另有 `mystudent.json`、`studentfirst.json`），多个人的登录状态不会混在一起，也都不在项目目录里。
 - 每个会话只发往它自己的网站：`learn.jcu.edu.au`、`jcu.t1cloud.com` 或 `studentfirst.jcu.edu.sg`。文件下载跳转到 Blackboard 的文件域名时，会去掉 cookie。唯一的例外是更新检查：每次启动向 `api.github.com` 发一个请求，不带 cookie，也不带账号信息（见[更新](#更新)）。
@@ -29,11 +29,11 @@ MyStudent 和 StudentFirst 在这里都只读。
 
 ```bash
 npm install
-npm run login     # 打开浏览器，登录 LearnJCU，完成后窗口会自动关闭
+npm run login     # 第一次会询问用户名和密码，然后完成 MFA
 npm run check     # 显示你的名字和当前科目
 ```
 
-登录会在默认浏览器里打开 LearnJCU，它会跳转到 JCU 的登录页。
+第一次登录时，终端会询问你的 JCU 用户名和密码。然后默认浏览器会打开一个已经填好的登录窗口，如果要求 MFA，你只需要完成 MFA。登录成功后用户名和密码会保存下来，以后登录只需要过 MFA。
 
 之后再为同一个账号登录 MyStudent 和 StudentFirst：
 
@@ -42,22 +42,20 @@ npm run login -- --service mystudent      # JCU 单点登录，通常不会弹�
 npm run login -- --service studentfirst   # StudentFirst 自己的用户名和密码
 ```
 
-登录 StudentFirst 时，浏览器提示保存密码请选择保存，以后续期就能自动完成。
-
-登录 LearnJCU 和 MyStudent 时不想每次输 JCU 密码，可以给每个账号保存一次：
+MyStudent 和 LearnJCU 共用同一份用户名和密码。StudentFirst 会单独询问一次并另外保存；它没有 MFA，所以之后能自动续期。
 
 ```bash
-npm run save-password      # 输入时不显示；加 -- --account 账号名 指定账号
-npm run forget-password    # 删除已保存的密码
+npm run login -- --new-password    # 重新输入用户名和密码（可加 --account 账号名、--service studentfirst）
+npm run forget-password            # 删除已保存的，包括 StudentFirst 的
 ```
 
-之后登录窗口会自动填好用户名和密码，你只需要完成 MFA。保存的密码只会尝试一次：如果 JCU 不接受（比如你改过密码），它会被删除，由你手动登录。后台静默续期不会用到它。Linux 需要有正在运行的 Secret Service，比如 GNOME Keyring 或 KWallet。
+保存的用户名和密码每次只尝试一次：如果不被接受（比如你改过密码），它们会被删除，并让你重新输入。除了 StudentFirst，后台静默续期不会用到它们，所以不会突然要求 MFA。Linux 需要有正在运行的 Secret Service，比如 GNOME Keyring 或 KWallet；没有的话仍然能登录，但不会保存，每次都要输入。
 
 会话几个小时后会过期，但一般不需要重新登录：
 
-- **静默续期**：每次登录都会先在后台的隐藏窗口里尝试。只要登录页还记得你（StudentFirst 则是浏览器里存有密码），几秒内就能续上，不会弹出窗口。
-- **CLI**：`learnjcu` 命令发现会话过期时，会先静默续期，再自动重试。如果需要你亲自登录，会先问你要不要打开登录页。
-- **Agent**：MCP 工具发现会话过期时，服务器会先用该账号的浏览器配置静默续期，再把这次调用重跑一遍，你通常察觉不到。提交作业不会自动重跑，由 Agent 再调用一次。只有静默续期不成功时，工具才会报告会话过期，Agent（任何 MCP 客户端）再调用 `learnjcu_login`，它会打开登录页并提示你完成登录。
+- **静默续期**：每次登录都会先在后台的隐藏窗口里尝试。只要登录页还记得你（StudentFirst 则是保存过用户名和密码），几秒内就能续上，不会弹出窗口。
+- **CLI**：`learnjcu` 命令发现会话过期时，会先静默续期，再自动重试。如果需要你亲自登录，会先问你。
+- **Agent**：MCP 工具发现会话过期时，服务器会先用该账号的浏览器配置静默续期，再把这次调用重跑一遍，你通常察觉不到。提交作业不会自动重跑，由 Agent 再调用一次。只有静默续期不成功时，工具才会报告会话过期，Agent（任何 MCP 客户端）再调用 `learnjcu_login`，已保存用户名和密码时，你只需要完成 MFA；这个账号没有保存过时，会在你面前弹出一个终端窗口让你输入。
 
 ### 多个账号
 
@@ -148,7 +146,7 @@ tool_timeout_sec = 300   # 等你登录可能超过 Codex 默认的 60 秒
 | `learnjcu_list_accounts` | 列出已保存的账号，以及本次会话用的是哪个 |
 | `learnjcu_select_account` | 选定本次会话之后都用的账号（先问过用户） |
 | `learnjcu_status` | 检查是否已登录，以及会话何时过期（没选定账号时列出所有账号） |
-| `learnjcu_login` | 续期或重新登录；需要你操作时会打开默认浏览器 |
+| `learnjcu_login` | 续期或重新登录；没有保存过用户名和密码时会打开终端窗口让你输入 |
 | `learnjcu_whoami` | 当前用户 |
 | `learnjcu_list_courses` | 你的科目和其他网站，科目网站排在前面 |
 | `learnjcu_list_announcements` | 某个科目的公告 |

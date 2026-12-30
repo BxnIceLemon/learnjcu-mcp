@@ -10,17 +10,22 @@ import * as studentfirst from './studentfirst.js';
 import { SessionError } from './client.js';
 import { loadSession } from './session.js';
 import { listAccounts, accountInfo, selectAccount, currentAccount, AccountChoiceError, SERVICES } from './accounts.js';
-import { login, LABELS } from './auth.js';
+import { login, forgetAll, LABELS } from './auth.js';
 import { runLoginCli, loginOptions, loginService, chooseAccountCli, LOGIN_OPTIONS } from './login-cli.js';
 
 const HELP = `Usage: learnjcu <command> [options]
 
 Account
-  login                                   Sign in to LearnJCU in a browser window
+  login                                   Sign in to LearnJCU: with your saved username and
+                                          password, or by typing them here the first time;
+                                          you only complete MFA in the window that opens
+      [--new-password] asks for the username and password again
       [--new-account] signs in someone else and saves them as another account
-      [--service mystudent|studentfirst] signs in to MyStudent or StudentFirst instead
+      [--service mystudent|studentfirst] signs in to MyStudent or StudentFirst
+      instead (StudentFirst has its own username and password)
   status                                  Show whether you are signed in
   accounts                                List saved accounts
+  forget-password                         Delete the saved usernames and passwords
 
 Browse LearnJCU
   upcoming [--days N]                     Gradebook items due in the next N days (default 14)
@@ -86,6 +91,11 @@ async function confirm(question, yes) {
 }
 
 const commands = {
+  async 'forget-password'() {
+    const account = currentAccount();
+    console.log(account && (await forgetAll(account)) ? `Deleted the saved usernames and passwords for ${account}.` : 'Nothing was saved.');
+  },
+
   async login(_, o) {
     const service = loginService(o);
     const opts = { ...loginOptions(o), ...(await chooseAccountCli(o, { login: service === 'learnjcu' })) };
@@ -288,7 +298,7 @@ async function recoverSession(o, service = 'learnjcu') {
   if (quiet.signedIn) return true;
   if (!process.stdin.isTTY) return false;
   const opts = { ...loginOptions(o), silent: false, ...(account ? { account } : {}) };
-  if (!(await confirm(`Sign in to ${label} in your browser?`, false))) return false;
+  if (!(await confirm(`Sign in to ${label} again?`, false))) return false;
   return (await runLoginCli(service, opts)) === 0;
 }
 

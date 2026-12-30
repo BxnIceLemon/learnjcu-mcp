@@ -1,7 +1,7 @@
 // Terminal front end for `npm run login` and `learnjcu login`.
 import { parseArgs } from 'node:util';
 import { createInterface } from 'node:readline/promises';
-import { loginAccount, LABELS } from './auth.js';
+import { loginAccount, LABELS, PASSWORD_REJECTED } from './auth.js';
 import { sessionFile, currentAccount, accountExists, accountInfo, listAccounts, AccountChoiceError } from './accounts.js';
 
 export const LOGIN_OPTIONS = {
@@ -18,6 +18,34 @@ async function ask(question) {
   } finally {
     rl.close();
   }
+}
+
+// Reads a line without echoing it.
+export function askHidden(question) {
+  const { stdin, stderr } = process;
+  if (!stdin.isTTY) return ask(question);
+  stderr.write(question);
+  return new Promise((resolve, reject) => {
+    let value = '';
+    const done = (fn) => {
+      stdin.off('data', onData);
+      stdin.setRawMode(false);
+      stdin.pause();
+      stderr.write('\n');
+      fn();
+    };
+    const onData = (buf) => {
+      for (const ch of buf.toString('utf8')) {
+        if (ch === '\r' || ch === '\n') return done(() => resolve(value));
+        if (ch === '\u0003') return done(() => reject(new Error('Sign-in cancelled.')));
+        if (ch === '\u007f' || ch === '\b') value = value.slice(0, -1);
+        else if (ch >= ' ') value += ch;
+      }
+    };
+    stdin.setRawMode(true);
+    stdin.resume();
+    stdin.on('data', onData);
+  });
 }
 
 /** Options for runLoginCli from command-line flags. */
@@ -98,12 +126,13 @@ export async function runLoginCli(service, opts) {
       account: account ?? undefined,
       newAccount,
       silent,
-      onOpen: (b) =>
+      onOpen: (b, { autofill } = {}) =>
         console.log(
           `Opened ${b.name}${b.source === 'system default' ? ' (your default browser)' : ''}. ` +
-            `Sign in there; the window closes by itself when you're done.${b.note ? `\nNote: ${b.note}.` : ''}`,
+            `${autofill ? 'Your saved password is filled in; just complete the second factor' : 'Sign in there'}; the window closes by itself when you're done.${b.note ? `\nNote: ${b.note}.` : ''}`,
         ),
     });
+    if (r.passwordRejected) console.error(PASSWORD_REJECTED);
     if (!r.signedIn) {
       console.error(r.reason ?? 'Sign-in was not completed.');
       return 1;

@@ -259,7 +259,10 @@ for (const [service, label] of SERVICES) {
       (service === 'learnjcu' ? '' : 'Accounts are created by learnjcu_login; sign in to LearnJCU first if none is saved. ') +
       'It first refreshes silently (a few seconds, no window). If the user has to sign in, it opens the sign-in page in their default browser: ' +
       'tell the user a browser window opened and ask them to sign in there. If the result says waitingForUser, call again after the user says they are done. ' +
-      'Never ask the user for their password; they type it in the browser.',
+      'Never ask the user for their password; they type it in the browser.' +
+      (service === 'studentfirst'
+        ? ''
+        : ' If they are tired of typing it, they can run `npm run save-password` in the learnjcu-mcp folder themselves: it is kept in the system credential store and filled in from then on, leaving only the second factor.'),
     {
       waitSeconds,
       account: accountParam,

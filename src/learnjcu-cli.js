@@ -11,7 +11,8 @@ import { SessionError } from './client.js';
 import { loadSession } from './session.js';
 import { listAccounts, accountInfo, selectAccount, currentAccount, AccountChoiceError, SERVICES } from './accounts.js';
 import { login, LABELS } from './auth.js';
-import { runLoginCli, loginOptions, loginService, chooseAccountCli, LOGIN_OPTIONS } from './login-cli.js';
+import { runLoginCli, loginOptions, loginService, chooseAccountCli, askHidden, LOGIN_OPTIONS } from './login-cli.js';
+import { savePassword, forgetPassword } from './password.js';
 
 const HELP = `Usage: learnjcu <command> [options]
 
@@ -21,6 +22,9 @@ Account
       [--service mystudent|studentfirst] signs in to MyStudent or StudentFirst instead
   status                                  Show whether you are signed in
   accounts                                List saved accounts
+  save-password                           Save this account's JCU password in the system's
+      credential store, so signing in to LearnJCU and MyStudent only needs MFA
+  forget-password                         Delete the saved password
 
 Browse LearnJCU
   upcoming [--days N]                     Gradebook items due in the next N days (default 14)
@@ -86,6 +90,22 @@ async function confirm(question, yes) {
 }
 
 const commands = {
+  async 'save-password'() {
+    const account = currentAccount();
+    if (!account) throw new Error('Sign in once first (learnjcu login), so there is an account to save it for.');
+    if (!process.stdin.isTTY) throw new UsageError('Run this in a terminal, so the password can be typed without showing it.');
+    const password = await askHidden(`JCU password for ${account} (hidden): `);
+    if (!password) throw new Error('Nothing entered; nothing was saved.');
+    if ((await askHidden('Again: ')) !== password) throw new Error('The two entries differ; nothing was saved.');
+    await savePassword(account, password);
+    console.log(`Saved for ${account} in this system's credential store. Delete it with: npm run forget-password -- --account ${account}`);
+  },
+
+  async 'forget-password'() {
+    const account = currentAccount();
+    console.log(account && (await forgetPassword(account)) ? `Deleted the saved password for ${account}.` : 'No password was saved.');
+  },
+
   async login(_, o) {
     const service = loginService(o);
     const opts = { ...loginOptions(o), ...(await chooseAccountCli(o, { login: service === 'learnjcu' })) };

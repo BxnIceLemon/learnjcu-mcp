@@ -12,7 +12,8 @@ MyStudent and StudentFirst are read-only here.
 
 ## Security
 
-- Sign-in happens in your system default browser (Edge, Chrome, Brave and other Chromium browsers), on JCU's own sign-in pages. You type your password there yourself; the code never sees it. StudentFirst has its own user name and password; if you let the browser save it in the sign-in window, it stays in that account's browser profile and later refreshes use it without you.
+- Sign-in happens in your system default browser (Edge, Chrome, Brave and other Chromium browsers), on JCU's own sign-in pages. You type your password there yourself; the code never sees it, unless you choose to save your password (next point). StudentFirst has its own user name and password; if you let the browser save it in the sign-in window, it stays in that account's browser profile and later refreshes use it without you.
+- Saving your JCU password is optional (`npm run save-password`). It goes into your operating system's encrypted credential store (Keychain on macOS, Credential Manager on Windows, Secret Service on Linux), never into a file here, and is only filled into JCU's own sign-in page (`sso.jcu.edu.au`). MFA always stays with you. Be aware that other programs running as you, including an AI agent with shell access, may be able to read that store; if that worries you, don't save it.
 - Each saved account has its own browser profile (`~/.learnjcu-mcp/accounts/<account>/browser-profile`), separate from your everyday profile. The tools never read your normal browser's cookies or saved passwords.
 - Sessions are saved per account in `~/.learnjcu-mcp/accounts/<account>/` (`session.json` for LearnJCU, `mystudent.json`, `studentfirst.json`), so several people's sign-ins never mix. None of this is inside the project folder.
 - Each session only goes to its own site: `learn.jcu.edu.au`, `jcu.t1cloud.com` or `studentfirst.jcu.edu.sg`. When a file download redirects to Blackboard's file host, the session cookie is dropped. The one exception is the update check: a single request to `api.github.com` per start, with no cookies or account data (see [Updates](#updates)).
@@ -42,6 +43,15 @@ npm run login -- --service studentfirst   # StudentFirst's own user name and pas
 ```
 
 For StudentFirst, let the browser save the password when it offers to: later refreshes then sign in again by themselves.
+
+To stop typing your JCU password for LearnJCU and MyStudent, save it once per account:
+
+```bash
+npm run save-password      # asks for it without showing it; add -- --account NAME to pick the account
+npm run forget-password    # delete it again
+```
+
+From then on the sign-in window fills in your user name and password and you only complete MFA. It is tried once: if JCU refuses it (say, after you changed it), it is deleted and you sign in by hand. Background refreshes never use it. Linux needs a running Secret Service such as GNOME Keyring or KWallet.
 
 Sessions expire after a few hours, but you rarely need to sign in again:
 

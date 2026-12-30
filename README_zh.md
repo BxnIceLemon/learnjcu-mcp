@@ -12,7 +12,8 @@ MyStudent 和 StudentFirst 在这里都只读。
 
 ## 安全性
 
-- 登录在系统默认浏览器里进行，支持 Edge、Chrome、Brave 等 Chromium 内核的浏览器，用的是 JCU 自己的登录页。密码由你自己在浏览器里输入，代码接触不到。StudentFirst 有自己的用户名和密码；如果你在登录窗口里让浏览器保存密码，密码只存在这个账号的专用浏览器配置里，之后续期时浏览器会自动填写，不用你再输入。
+- 登录在系统默认浏览器里进行，支持 Edge、Chrome、Brave 等 Chromium 内核的浏览器，用的是 JCU 自己的登录页。密码由你自己在浏览器里输入，代码接触不到，除非你选择保存密码（见下一条）。StudentFirst 有自己的用户名和密码；如果你在登录窗口里让浏览器保存密码，密码只存在这个账号的专用浏览器配置里，之后续期时浏览器会自动填写，不用你再输入。
+- 保存 JCU 密码是可选的（`npm run save-password`）。密码存进操作系统自带的加密凭据库（macOS 钥匙串、Windows 凭据管理器、Linux Secret Service），不会写进本项目的任何文件，只会填进 JCU 自己的登录页（`sso.jcu.edu.au`）。MFA 始终由你自己完成。注意：以你的身份运行的其他程序（包括能执行命令的 AI Agent）有可能读到这个凭据库，介意的话就不要保存。
 - 每个已保存的账号都有自己的专用浏览器配置（`~/.learnjcu-mcp/accounts/<账号>/browser-profile`），和你日常用的配置分开。工具不会读取你平时浏览器里的 cookie 或保存的密码。
 - 会话按账号保存在 `~/.learnjcu-mcp/accounts/<账号>/` 下（LearnJCU 是 `session.json`，另有 `mystudent.json`、`studentfirst.json`），多个人的登录状态不会混在一起，也都不在项目目录里。
 - 每个会话只发往它自己的网站：`learn.jcu.edu.au`、`jcu.t1cloud.com` 或 `studentfirst.jcu.edu.sg`。文件下载跳转到 Blackboard 的文件域名时，会去掉 cookie。唯一的例外是更新检查：每次启动向 `api.github.com` 发一个请求，不带 cookie，也不带账号信息（见[更新](#更新)）。
@@ -42,6 +43,15 @@ npm run login -- --service studentfirst   # StudentFirst 自己的用户名和�
 ```
 
 登录 StudentFirst 时，浏览器提示保存密码请选择保存，以后续期就能自动完成。
+
+登录 LearnJCU 和 MyStudent 时不想每次输 JCU 密码，可以给每个账号保存一次：
+
+```bash
+npm run save-password      # 输入时不显示；加 -- --account 账号名 指定账号
+npm run forget-password    # 删除已保存的密码
+```
+
+之后登录窗口会自动填好用户名和密码，你只需要完成 MFA。保存的密码只会尝试一次：如果 JCU 不接受（比如你改过密码），它会被删除，由你手动登录。后台静默续期不会用到它。Linux 需要有正在运行的 Secret Service，比如 GNOME Keyring 或 KWallet。
 
 会话几个小时后会过期，但一般不需要重新登录：
 

@@ -2,7 +2,9 @@
 // a silent refresh in a hidden window (the browser profile usually still has
 // the JCU sign-in state, and for StudentFirst the password the user let the
 // browser save), and only opens a visible window in the default browser when
-// the user has to act. Passwords and MFA are typed by the user in the browser.
+// the user has to act. Passwords and MFA are typed by the user in the browser,
+// except that a JCU password the user chose to save in the system's credential
+// store (src/password.js) is filled in, leaving only MFA.
 import { BASE_URL, MYSTUDENT_BASE, MYSTUDENT_HOST, MYSTUDENT_LOGON_URL, STUDENTFIRST_BASE, STUDENTFIRST_HOST } from './config.js';
 import { saveSession, loadSession, siteCookies, cookiesFor, bbRouterField } from './session.js';
 import {
@@ -17,8 +19,11 @@ import {
   discardNewAccount,
 } from './accounts.js';
 import { launch, waitFor, plainCookies, chooseBrowser, hasDisplay, LOGIN_TIMEOUT_MS } from './browser.js';
+import { autofill } from './sso.js';
+import { savedPassword, forgetPassword } from './password.js';
 
 const SILENT_TIMEOUT_MS = 20 * 1000;
+export const PASSWORD_REJECTED = 'JCU refused the saved password, so it was deleted. The user can save the new one with `npm run save-password` in the learnjcu-mcp folder.';
 const FALLBACK_TTL_MS = 3 * 60 * 60 * 1000;
 
 const sameName = (a, b) => String(a ?? '').trim().toLowerCase().replace(/\s+/g, ' ') === String(b ?? '').trim().toLowerCase().replace(/\s+/g, ' ');
@@ -32,6 +37,7 @@ function cookieExpiry(cookies, name, fallbackMs) {
 const services = {
   learnjcu: {
     label: 'LearnJCU',
+    sso: true,
     startUrl: `${BASE_URL}/ultra`,
     async check(context) {
       const r = await context.request.get(`${BASE_URL}/learn/api/public/v1/users/me`, {
@@ -74,6 +80,7 @@ const services = {
   // single sign-on session after that.
   mystudent: {
     label: 'MyStudent',
+    sso: true,
     startUrl: MYSTUDENT_LOGON_URL,
     async prepare(page) {
       // The log-on page offers "Log on using JCU SSO"; take it.
@@ -140,6 +147,15 @@ const services = {
 };
 
 async function attempt(svc, { headless, timeoutMs, onOpen }) {
+  // A saved password is only used when the user asked to sign in, never by a
+  // silent refresh: it could ask for a second factor nobody is expecting.
+  const account = headless || !svc.sso ? null : currentAccount();
+  const password = await savedPassword(account);
+  let passwordRejected;
+  const onRejected = async () => {
+    passwordRejected = true;
+    await forgetPassword(account).catch(() => {});
+  };
   const { context, browser } = await launch({ headless });
   const stop = new AbortController();
   let failed;
@@ -147,11 +163,12 @@ async function attempt(svc, { headless, timeoutMs, onOpen }) {
     const page = context.pages()[0] ?? (await context.newPage());
     await page.goto(svc.startUrl, { waitUntil: 'domcontentloaded' }).catch(() => {});
     svc.prepare?.(page).catch(() => {});
-    if (!headless) onOpen?.(browser);
+    if (!headless) onOpen?.(browser, { autofill: Boolean(password) });
+    if (password) autofill(page, { username: account, password, onRejected, signal: stop.signal }).catch(() => {});
     const result = await waitFor(context, () => svc.check(context), timeoutMs, () => failed);
     if (failed) throw failed;
-    if (!result) return { ok: false, browser };
-    return { ok: true, browser, saved: await svc.save(context, result) };
+    if (!result) return { ok: false, browser, passwordRejected };
+    return { ok: true, browser, passwordRejected, saved: await svc.save(context, result) };
   } finally {
     stop.abort();
     await context.close().catch(() => {});
@@ -188,8 +205,8 @@ export async function login(service, { silent = true, interactive = true, timeou
     };
   }
   const r = await attempt(svc, { headless: false, timeoutMs, onOpen });
-  if (r.ok) return { signedIn: true, service, mode: 'interactive', browser: browserInfo, ...r.saved };
-  return { signedIn: false, service, mode: 'interactive', browser: browserInfo, reason: 'Sign-in was not completed (timed out or the window was closed).' };
+  if (r.ok) return { signedIn: true, service, mode: 'interactive', browser: browserInfo, passwordRejected: r.passwordRejected, ...r.saved };
+  return { signedIn: false, service, mode: 'interactive', browser: browserInfo, passwordRejected: r.passwordRejected, reason: 'Sign-in was not completed (timed out or the window was closed).' };
 }
 
 /**
